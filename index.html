@@ -1,0 +1,92 @@
+﻿<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>InstaContactSync</title>
+    <style>
+        body { font-family: system-ui, sans-serif; background: #121212; color: #eee; margin: 0; padding: 20px; }
+        .container { max-width: 950px; margin: auto; }
+        header { display: flex; justify-content: space-between; align-items: center; background: #1e1e1e; padding: 15px 20px; border-radius: 10px; margin-bottom: 20px; position: sticky; top: 10px; z-index: 100; }
+        h1 { margin: 0; font-size: 1.15rem; }
+        button { background: #0095f6; color: white; border: none; padding: 10px 14px; border-radius: 6px; cursor: pointer; font-weight: bold; margin-left: 6px; }
+        button.secondary { background: #333; }
+        button.sync { background: #28a745; }
+        .search-bar { width: 100%; padding: 12px; margin-bottom: 15px; border-radius: 8px; border: 1px solid #333; background: #1e1e1e; color: white; box-sizing: border-box; }
+        table { width: 100%; border-collapse: collapse; background: #1e1e1e; border-radius: 10px; overflow: hidden; }
+        th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid #2c2c2c; }
+        th { background: #252525; }
+        input.insta-input { width: 100%; padding: 8px; border-radius: 5px; border: 1px solid #444; background: #2a2a2a; color: white; box-sizing: border-box; }
+        .badge { font-size: 0.75rem; background: #333; padding: 2px 6px; border-radius: 4px; color: #aaa; margin-left: 6px; }
+        #logs { background: #000; color: #0f0; font-family: monospace; padding: 15px; border-radius: 8px; margin-bottom: 20px; display: none; max-height: 200px; overflow-y: auto; white-space: pre-wrap; }
+    </style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>InstaContactSync ({{ contacts|length }} contacts / {{ following|length }} follows)</h1>
+        <div>
+            <button class="secondary" onclick="enrichFollowing()">Enrichir noms</button>
+            <button onclick="saveAll()">Sauvegarder</button>
+            <button class="sync" onclick="syncPhotos()">Synchroniser</button>
+        </div>
+    </header>
+    <div id="logs"></div>
+    <input type="text" id="filterInput" class="search-bar" onkeyup="filterContacts()" placeholder="Filtrer un contact Google ou un pseudo...">
+    <datalist id="followingList">
+        {% for f in following %}
+            <option value="{{ f.username }}">{{ f.full_name if f.full_name else f.username }} (@{{ f.username }}){% if f.bio %} — {{ f.bio }}{% endif %}{% if f.used %} [Déjà associé]{% endif %}</option>
+        {% endfor %}
+    </datalist>
+    <table>
+        <thead>
+            <tr><th style="width:42%">Contact Google</th><th style="width:58%">Compte Instagram (taper prénom, nom ou pseudo)</th></tr>
+        </thead>
+        <tbody>
+            {% for c in contacts %}
+            <tr class="contact-row">
+                <td class="contact-name">
+                    <strong>{{ c.name }}</strong>
+                    {% if c.suggested and not c.assigned %}<span class="badge">Suggestion auto</span>{% endif %}
+                </td>
+                <td>
+                    <input type="text" class="insta-input" list="followingList" data-id="{{ c.id }}" data-name="{{ c.name }}" value="{{ c.assigned or c.suggested }}" placeholder="Choisir ou taper un nom / pseudo...">
+                </td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+<script>
+function log(msg) { const b = document.getElementById('logs'); b.style.display = 'block'; b.textContent += msg + "\n"; }
+function filterContacts() {
+    const q = document.getElementById('filterInput').value.toLowerCase();
+    document.querySelectorAll('.contact-row').forEach(r => {
+        const match = r.querySelector('.contact-name').textContent.toLowerCase().includes(q) || r.querySelector('.insta-input').value.toLowerCase().includes(q);
+        r.style.display = match ? '' : 'none';
+    });
+}
+function getMappingsData() {
+    const m = {};
+    document.querySelectorAll('.insta-input').forEach(i => { const v = i.value.trim().replace(/^@/, ''); if (v) m[i.dataset.id] = { name: i.dataset.name, username: v }; });
+    return m;
+}
+async function saveAll() {
+    const res = await fetch('/save', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(getMappingsData()) });
+    alert((await res.json()).message);
+}
+async function enrichFollowing() {
+    log("Récupération des noms complets et bios en cours (voir progression dans le terminal)...");
+    const res = await fetch('/enrich_following', { method: 'POST' });
+    alert((await res.json()).message);
+    location.reload();
+}
+async function syncPhotos() {
+    await fetch('/save', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(getMappingsData()) });
+    log("Synchronisation des photos et champs Instagram en cours...");
+    const res = await fetch('/sync', { method: 'POST' });
+    log((await res.json()).logs);
+    alert("Terminé !");
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+insta_cookies.json
+token.json
+credentials.json
+mappings.json
+following_cache.json
+following.html
+session-*
+__pycache__/
